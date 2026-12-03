@@ -28,7 +28,30 @@ from ..utils import (
 from .base import BaseHandler
 
 
-class RootHandler(BaseHandler):
+class PageHandler(BaseHandler):
+    """Pages are only for browsers"""
+
+    def _check_sec_fetch(self):
+        sec_fetch_mode = self.request.headers.get("Sec-Fetch-Mode", None)
+        if self.request.method.lower() not in {"get", "options", "head"}:
+            # already checked
+            return
+        if sec_fetch_mode is None:
+            # don't validate for insecure deployments that don't set Sec- headers
+            # this will mostly be HTTP deployments in testing, not real deployments
+            self.log.warning("Sec-Fetch-Mode header unavailable")
+        elif sec_fetch_mode.lower() != "navigate":
+            self.log.error(
+                "Not allowing page request with Sec-Fetch-Mode=%s", sec_fetch_mode
+            )
+            raise web.HTTPError(403)
+
+    async def prepare(self):
+        await super().prepare()
+        self._check_sec_fetch()
+
+
+class RootHandler(PageHandler):
     """Render the Hub root page.
 
     If next argument is passed by single-user server,
@@ -66,7 +89,7 @@ class RootHandler(BaseHandler):
         self.redirect(url)
 
 
-class HomeHandler(BaseHandler):
+class HomeHandler(PageHandler):
     """Render the user's home page."""
 
     @web.authenticated
@@ -107,7 +130,7 @@ class HomeHandler(BaseHandler):
         self.finish(html)
 
 
-class SpawnHandler(BaseHandler):
+class SpawnHandler(PageHandler):
     """Handle spawning of single-user servers
 
     GET renders the form, POST handles form submission.
@@ -434,7 +457,7 @@ class SpawnHandler(BaseHandler):
         return self.redirect(pending_url)
 
 
-class SpawnPendingHandler(BaseHandler):
+class SpawnPendingHandler(PageHandler):
     """Handle /hub/spawn-pending/:user/:server
 
     One and only purpose:
@@ -567,7 +590,7 @@ class SpawnPendingHandler(BaseHandler):
         self.redirect(next_url)
 
 
-class AdminHandler(BaseHandler):
+class AdminHandler(PageHandler):
     """Render the admin page."""
 
     @web.authenticated
@@ -589,7 +612,7 @@ class AdminHandler(BaseHandler):
         self.finish(html)
 
 
-class TokenPageHandler(BaseHandler):
+class TokenPageHandler(PageHandler):
     """Handler for page requesting new API tokens"""
 
     @web.authenticated
@@ -708,7 +731,7 @@ class TokenPageHandler(BaseHandler):
         self.finish(html)
 
 
-class AcceptShareHandler(BaseHandler):
+class AcceptShareHandler(PageHandler):
     def _get_next_url(self, owner, spawner):
         """Get next_url for a given owner/spawner"""
         next_url = self.get_argument("next", "")

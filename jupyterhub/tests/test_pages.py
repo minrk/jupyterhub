@@ -29,6 +29,41 @@ from .utils import (
 )
 
 
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "navigate",
+        "no-cors",
+        None,
+    ],
+)
+@pytest.mark.parametrize(
+    "path",
+    [
+        "hub/home",
+        "hub/admin",
+        "hub/spawn",
+        "hub/spawn-pending/admin",
+    ],
+)
+async def test_page_get_sec_fetch(app, mode, path):
+    cookies = await app.login_user("admin")
+    headers = {}
+    if mode:
+        headers["Sec-Fetch-Mode"] = mode
+    url = public_url(app, path=path)
+    r = await async_requests.get(
+        url,
+        cookies=cookies,
+        headers=headers,
+        allow_redirects=False,
+    )
+    if mode in {"navigate", None}:
+        assert r.ok
+    else:
+        assert r.status_code == 403
+
+
 async def test_root_no_auth(app):
     url = ujoin(public_host(app), app.hub.base_url)
     r = await async_requests.get(url)
